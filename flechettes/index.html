@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compteur de fléchettes</title>
+<meta name="claude:search" content="Compteur de points pour les fléchettes : on touche la cible dessinée à l'écran pour noter chaque fléchette, et le score se calcule tout seul. Modes 501, 301, Cricket et Tour de l'horloge, avec suggestions de finish, annulation et règles complètes. Un tableau de scores de pub, comme une appli de darts scorer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#efe8da,#141311);--panel:light-dark(#fffaf0,#201e1b);--ink:light-dark(#191714,#f2ece0);--mute:light-dark(#6b6358,#a69d8f);--line:light-dark(#d9cfbd,#35322d);--red:#d1302a;--grn:#16804a;--cr:#f1e4c3;--blk:#161514}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05}
+h1{font-size:clamp(32px,6vw,46px);margin:0}
+h2{font-size:clamp(28px,4.5vw,38px);margin:0 0 12px}
+h3{font-size:24px;margin:22px 0 6px}
+header{background:var(--blk);color:#f2ece0;border-bottom:6px solid var(--red)}
+header div,main,section{max-width:1240px;margin:0 auto;padding-inline:16px}
+header div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding-block:14px}
+header p{margin:0;color:#bdb3a3}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;border:0;border-radius:10px;padding:0 16px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);cursor:pointer;font-weight:600}
+button:focus-visible,input:focus-visible,path:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button.pri{background:var(--red);color:#fff;box-shadow:none}
+button.on{background:var(--ink);color:var(--bg);box-shadow:none}
+button:disabled{opacity:.35;cursor:default}
+input[type=text]{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--panel);width:100%}
+main{padding-block:20px}
+.game{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+@media(min-width:900px){.game{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}}
+.boardw{background:var(--blk);border-radius:18px;padding:12px;display:grid;gap:10px}
+svg{display:block;width:100%;max-width:560px;margin:0 auto;touch-action:manipulation;user-select:none}
+svg path{cursor:pointer;stroke:#8d8473;stroke-width:.35;transition:opacity .15s}
+svg path:hover{filter:brightness(1.25)}
+svg path.dim{opacity:.28}
+svg path.hit{animation:fl .35s}
+@keyframes fl{0%{fill:#fff}}
+svg text{fill:#f2ece0;font:700 9px "Barlow Condensed",sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+svg text.dim{opacity:.3}
+.tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.tools button{background:#2a2825;color:#f2ece0;box-shadow:none}
+.tools button.pri{background:var(--red)}
+.turn{display:flex;gap:8px;justify-content:center}
+.chip{min-width:64px;height:44px;border-radius:10px;display:grid;place-items:center;background:#2a2825;color:#7e766a;font:700 22px "Barlow Condensed",sans-serif}
+.chip.f{background:var(--cr);color:var(--blk)}
+.chip.b{background:var(--red);color:#fff}
+.side{display:grid;gap:14px}
+.msg{min-height:26px;font-weight:600;color:var(--mute);margin:0}
+.msg b{color:var(--red)}
+.pl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;background:var(--panel);border-radius:14px;padding:12px 16px;box-shadow:inset 0 0 0 1px var(--line)}
+.pl.cur{box-shadow:inset 0 0 0 3px var(--red)}
+.pl .nm{font-weight:600;font-size:18px;display:flex;gap:8px;align-items:center}
+.pl .nm i{width:10px;height:10px;border-radius:50%;background:var(--red);visibility:hidden}
+.pl.cur .nm i{visibility:visible}
+.pl .sc{font:700 clamp(44px,8vw,64px)/1 "Barlow Condensed",sans-serif;grid-row:span 2;text-align:end}
+.pl small{color:var(--mute);font-size:14px}
+.co{grid-column:1/-1;margin-top:6px;padding:8px 12px;border-radius:10px;background:#ffd84a;color:#191714;font-weight:600}
+.co b{font-family:"Barlow Condensed";font-size:20px;letter-spacing:.02em}
+table{border-collapse:collapse;width:100%;background:var(--panel);border-radius:14px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line)}
+th,td{padding:6px 8px;text-align:center;border-bottom:1px solid var(--line)}
+th{font-weight:600;font-size:15px}
+th.cur{background:var(--red);color:#fff}
+td.t{font:700 22px "Barlow Condensed",sans-serif;width:64px}
+td.m{font:700 26px/1 "Barlow Condensed",sans-serif;color:var(--grn)}
+tr.cl td.t{color:var(--mute);text-decoration:line-through}
+tr.pts td{font:700 28px "Barlow Condensed",sans-serif}
+.pad{display:grid;gap:8px}
+.pad .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pad .nums{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.pad .nums button{padding:0;font:700 20px "Barlow Condensed",sans-serif}
+details{background:var(--panel);border-radius:14px;box-shadow:inset 0 0 0 1px var(--line);padding:4px 16px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+details[open]{padding-bottom:16px}
+.setup{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.setup{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:18px;padding:20px;box-shadow:inset 0 0 0 1px var(--line)}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.modes button{min-height:88px;text-align:start;padding:12px 14px;display:grid;align-content:center}
+.modes button b{font:700 28px/1 "Barlow Condensed",sans-serif}
+.modes button span{font-weight:400;font-size:14px;opacity:.8}
+.plist{display:grid;gap:8px;margin:10px 0}
+.plist div{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px}
+.plist button{padding:0}
+label.ck{display:flex;gap:10px;align-items:center;min-height:44px}
+label.ck input{width:22px;height:22px;accent-color:var(--red)}
+.opts{margin:6px 0 16px}
+.go{width:100%;min-height:56px;font-size:20px}
+.rules{background:var(--blk);color:#e9e1d2;margin-top:28px;padding-block:28px 40px}
+.rules .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.rules .tabs button{background:#2a2825;color:#f2ece0;box-shadow:none}
+.rules .tabs button.on{background:var(--red)}
+.rules article{max-width:760px}
+.rules h3{color:#fff}
+.rules li{margin:4px 0}
+.rules b{color:#fff}
+.rules .note{color:#a69d8f;font-size:14px}
+.dims{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.dims div{background:#2a2825;border-radius:12px;padding:10px 14px}
+.dims b{display:block;font:700 30px/1 "Barlow Condensed",sans-serif;color:#ffd84a}
+.ov{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:16px;z-index:9}
+.ov .card{max-width:420px;width:100%;text-align:center;display:grid;gap:12px}
+.ov h2{font-size:48px;color:var(--red);margin:0}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div><h1>Compteur de fléchettes</h1><p>Touchez la cible là où la fléchette s'est plantée.</p></div></header>
+
+<main id="app"></main>
+
+<div class="rules"><section>
+  <h2>Les règles</h2>
+  <div class="tabs" id="rtabs"></div>
+  <article id="rbody"></article>
+</section></div>
+
+<div class="ov" id="ov" hidden><div class="card"><h2 id="ovt"></h2><p id="ovs" style="margin:0"></p><button class="pri" id="again">Rejouer</button><button id="tosetup">Changer de jeu</button></div></div>
+
+<script>
+{
+const BO=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+const CR=[20,19,18,17,16,15,25];
+const MODES={
+  '501':{t:'501',d:'Descendre de 501 à zéro'},
+  '301':{t:'301',d:'Pareil, partie plus courte'},
+  cricket:{t:'Cricket',d:'Fermer 15 à 20 et le bull'},
+  clock:{t:"Tour de l'horloge",d:'Toucher 1 à 20 puis le bull'}
+};
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lab=(n,m)=>n===0?'—':n===25?(m===2?'Bull':'25'):(m===3?'T':m===2?'D':'')+n;
+
+let S;          // état complet (sauvegardé pour survivre à un rechargement)
+let hist=[];    // pile d'annulation
+let mult=1;     // multiplicateur choisi au clavier
+
+function defaults(){
+  let names=['Joueur 1','Joueur 2'];
+  try{const s=JSON.parse(localStorage.getItem('dartsNames'));if(Array.isArray(s)&&s.length)names=s}catch(e){}
+  return {screen:'setup',mode:'501',doubleOut:true,clockMult:false,names,g:null,rule:'base'};
+}
+
+/* ---------- logique de jeu ---------- */
+function newGame(){
+  const names=S.names.map(n=>n.trim()).filter(Boolean);
+  if(!names.length)names.push('Joueur 1');
+  S.names=names;
+  try{localStorage.setItem('dartsNames',JSON.stringify(names))}catch(e){}
+  const start=S.mode==='501'?501:S.mode==='301'?301:0;
+  S.g={mode:S.mode,doubleOut:S.doubleOut,clockMult:S.clockMult,cur:0,turn:[],turnStart:start,turnPts:0,winner:null,last:null,msg:'',round:1,
+    players:names.map(name=>({name,score:start,total:0,darts:0,marks:{},pts:0,target:1}))};
+  hist=[];S.screen='game';
+}
+
+function nextPlayer(g,note){
+  const p=g.players[g.cur];
+  g.last={name:p.name,darts:g.turn.map(d=>d.l),note};
+  g.turn=[];g.turnPts=0;
+  g.cur=(g.cur+1)%g.players.length;
+  if(g.cur===0)g.round++;
+  g.turnStart=g.players[g.cur].score;
+}
+
+function others(g){return g.players.filter((_,i)=>i!==g.cur)}
+
+function dart(n,m,noHist){
+  const g=S.g;if(!g||g.winner!==null)return;
+  if(n===25&&m===3)m=2;
+  if(!noHist){hist.push(JSON.stringify(g));if(hist.length>300)hist.shift()}
+  const p=g.players[g.cur];
+  p.darts++;g.msg='';
+  const d={l:lab(n,m),bust:false};
+  g.turn.push(d);
+  if(g.mode==='501'||g.mode==='301'){
+    const v=n*m,s=p.score-v;
+    const bust=s<0||(g.doubleOut&&(s===1||(s===0&&m!==2)));
+    if(bust){
+      d.bust=true;p.total-=g.turnPts;p.score=g.turnStart;
+      g.msg='<b>Bust !</b> '+esc(p.name)+' revient à '+p.score+'.';
+      nextPlayer(g,'bust');return;
+    }
+    p.score=s;p.total+=v;g.turnPts+=v;
+    if(s===0){g.winner=g.cur;g.msg=esc(p.name)+' termine sur '+d.l+' !';return}
+  }else if(g.mode==='cricket'){
+    if(CR.includes(n)){
+      const before=p.marks[n]||0,need=3-before,extra=Math.max(0,m-need);
+      p.marks[n]=Math.min(3,before+m);
+      if(extra&&others(g).some(o=>(o.marks[n]||0)<3)){p.pts+=extra*n;p.total+=extra*n}
+    }
+    const allClosed=CR.every(t=>(p.marks[t]||0)>=3);
+    if(allClosed&&others(g).every(o=>p.pts>=o.pts)){g.winner=g.cur;g.msg=esc(p.name)+' a tout fermé !';return}
+  }else{
+    const want=p.target>20?25:p.target;
+    if(n===want&&n!==0){
+      p.target+=g.clockMult&&n!==25?m:1;
+      if(p.target>21)p.target=21;
+      if(n===25){p.target=22;g.winner=g.cur;g.msg=esc(p.name)+' finit au bull !';return}
+    }
+  }
+  if(g.turn.length>=3)nextPlayer(g);
+}
+
+function endTurn(){
+  const g=S.g;if(!g||g.winner!==null)return;
+  hist.push(JSON.stringify(g));
+  const c=g.cur;
+  while(S.g.cur===c&&S.g.winner===null)dart(0,1,true);
+  render();
+}
+function undo(){if(!hist.length)return;S.g=JSON.parse(hist.pop());render()}
+
+/* finish suggéré (double obligatoire) */
+const ALL=[];
+for(let i=20;i>0;i--)ALL.push([i,1]);
+for(let i=20;i>0;i--)ALL.push([i,3]);
+ALL.push([25,1],[25,2]);
+for(let i=20;i>0;i--)ALL.push([i,2]);
+const FIN=[20,16,18,12,10,8,19,17,15,14,13,11,9,7,6,5,4,3,2,1].map(i=>[i,2]).concat([[25,2]]);
+function checkout(score,left,dbl){
+  if(score>170||score<2&&dbl||score<1)return null;
+  const ends=dbl?FIN:ALL;
+  for(let k=1;k<=left;k++){
+    const r=find(score,k);if(r)return r;
+  }
+  return null;
+  function find(s,k){
+    if(k===1){const e=ends.find(([n,m])=>n*m===s);return e?[e]:null}
+    for(const d of ALL){const v=d[0]*d[1];if(v<s){const r=find(s-v,k-1);if(r)return[d,...r]}}
+    return null;
+  }
+}
+
+/* ---------- cible SVG ---------- */
+function pt(r,a){a=(a-90)*Math.PI/180;return (r*Math.cos(a)).toFixed(2)+' '+(r*Math.sin(a)).toFixed(2)}
+function seg(r1,r2,a1,a2){return `M${pt(r1,a1)}A${r1} ${r1} 0 0 1 ${pt(r1,a2)}L${pt(r2,a2)}A${r2} ${r2} 0 0 0 ${pt(r2,a1)}Z`}
+function boardSVG(){
+  const g=S.g;const p=g.players[g.cur];
+  let focus=null;
+  if(g.mode==='cricket')focus=CR;
+  if(g.mode==='clock')focus=[p.target>20?25:p.target];
+  const dim=n=>focus&&!focus.includes(n)?' class="dim"':'';
+  let h='<svg viewBox="-118 -118 236 236" id="board" role="group" aria-label="Cible"><circle r="118" fill="#0b0b0a"/>';
+  BO.forEach((n,i)=>{
+    const a1=i*18-9,a2=a1+18,dark=i%2===0;
+    const s=dark?'#161514':'#f1e4c3',r=dark?'#d1302a':'#16804a';
+    const rings=[[15,52,s,1],[52,63,r,3],[63,88,s,1],[88,100,r,2]];
+    rings.forEach(([r1,r2,c,m])=>{h+=`<path d="${seg(r1,r2,a1,a2)}" fill="${c}" data-n="${n}" data-m="${m}" tabindex="-1" aria-label="${lab(n,m)}"${dim(n)}/>`});
+    h+=`<text x="${pt(109,i*18).split(' ')[0]}" y="${pt(109,i*18).split(' ')[1]}"${focus&&!focus.includes(n)?' class="dim"':''}>${n}</text>`;
+  });
+  h+=`<path d="M0 -15A15 15 0 1 1 0 15A15 15 0 1 1 0 -15ZM0 -7A7 7 0 1 0 0 7A7 7 0 1 0 0 -7Z" fill="#16804a" data-n="25" data-m="1" aria-label="25"${dim(25)}/>`;
+  h+=`<path d="M0 -7A7 7 0 1 1 0 7A7 7 0 1 1 0 -7Z" fill="#d1302a" data-n="25" data-m="2" aria-label="Bull"${dim(25)}/>`;
+  return h+'</svg>';
+}
+
+/* ---------- rendu ---------- */
+function render(){
+  $('app').innerHTML=S.screen==='setup'?setupHTML():gameHTML();
+  const g=S.g,ov=$('ov');
+  if(S.screen==='game'&&g.winner!==null){
+    const p=g.players[g.winner];
+    $('ovt').textContent=p.name+' gagne !';
+    $('ovs').textContent=g.mode==='cricket'?p.pts+' points':g.mode==='clock'?'en '+p.darts+' fléchettes':p.darts+' fléchettes · moyenne '+avg(p);
+    ov.hidden=false;
+  }else ov.hidden=true;
+  rules();
+}
+const avg=p=>p.darts?(p.total/p.darts*3).toFixed(1):'0.0';
+
+function setupHTML(){
+  const m=S.mode;
+  return `<div class="setup">
+  <div class="card"><h2>Choisir le jeu</h2>
+    <div class="modes">${Object.entries(MODES).map(([k,v])=>`<button data-mode="${k}" class="${k===m?'on':''}"><b>${v.t}</b><span>${v.d}</span></button>`).join('')}</div>
+    <div class="opts">
+      ${m==='501'||m==='301'?`<label class="ck"><input type="checkbox" id="dout" ${S.doubleOut?'checked':''}> Finir sur un double (règle officielle)</label>`:''}
+      ${m==='clock'?`<label class="ck"><input type="checkbox" id="cmult" ${S.clockMult?'checked':''}> Double avance de 2 cases, triple de 3</label>`:''}
+    </div>
+  </div>
+  <div class="card"><h2>Joueurs</h2>
+    <div class="plist">${S.names.map((n,i)=>`<div><input type="text" id="pn${i}" data-pi="${i}" value="${esc(n)}" aria-label="Nom du joueur ${i+1}" maxlength="20"><button data-del="${i}" aria-label="Retirer" ${S.names.length<2?'disabled':''}>✕</button></div>`).join('')}</div>
+    <button id="addp" ${S.names.length>=8?'disabled':''}>+ Ajouter un joueur</button>
+    <p class="msg">L'ordre de la liste est l'ordre de jeu. Pour savoir qui commence, chacun lance une fléchette : le plus près du centre ouvre.</p>
+    <button class="pri go" id="start">Lancer la partie</button>
+  </div></div>`;
+}
+
+function gameHTML(){
+  const g=S.g,p=g.players[g.cur];
+  const chips=[0,1,2].map(i=>{const d=g.turn[i];return `<div class="chip ${d?(d.bust?'b':'f'):''}">${d?d.l:i+1}</div>`}).join('');
+  const last=g.last?`Volée précédente — ${esc(g.last.name)} : ${g.last.darts.map(esc).join(' · ')}${g.last.note==='bust'?' (bust)':''}`:'';
+  let side='';
+  if(g.mode==='cricket'){
+    const mk=v=>['','/','X','Ⓧ'][v||0];
+    side=`<div class="scroll"><table><thead><tr><th></th>${g.players.map((q,i)=>`<th class="${i===g.cur?'cur':''}">${esc(q.name)}</th>`).join('')}</tr></thead><tbody>
+    ${CR.map(t=>`<tr class="${g.players.every(q=>(q.marks[t]||0)>=3)?'cl':''}"><td class="t">${t===25?'Bull':t}</td>${g.players.map(q=>`<td class="m">${mk(q.marks[t])}</td>`).join('')}</tr>`).join('')}
+    <tr class="pts"><td class="t">Pts</td>${g.players.map(q=>`<td>${q.pts}</td>`).join('')}</tr></tbody></table></div>`;
+  }else{
+    side=g.players.map((q,i)=>{
+      let big,sub;
+      if(g.mode==='clock'){big=q.target>21?'✓':q.target>20?'Bull':q.target;sub=`Cible à viser · ${q.darts} fléchettes`}
+      else{big=q.score;sub=`Moyenne ${avg(q)} · ${q.darts} fléchettes`}
+      let co='';
+      if(i===g.cur&&g.mode!=='clock'){
+        const r=checkout(q.score,3-g.turn.length,g.doubleOut);
+        if(r)co=`<div class="co">Finish possible : <b>${r.map(([n,m])=>lab(n,m)).join('  ')}</b></div>`;
+        else if(g.doubleOut&&q.score<=170&&[169,168,166,165,163,162,159].includes(q.score))co=`<div class="co">${q.score} ne se finit pas en 3 fléchettes : préparez un meilleur score.</div>`;
+      }
+      return `<div class="pl ${i===g.cur?'cur':''}"><div class="nm"><i></i>${esc(q.name)}</div><div class="sc">${big}</div><small>${sub}</small>${co}</div>`;
+    }).join('');
+  }
+  const pad=`<details id="padd"${S.pad?' open':''}><summary>Saisie au clavier</summary><div class="pad">
+    <div class="row">${[1,2,3].map(k=>`<button data-mult="${k}" class="${mult===k?'on':''}">${['Simple','Double','Triple'][k-1]}</button>`).join('')}</div>
+    <div class="nums">${[...Array(20)].map((_,i)=>`<button data-k="${i+1}">${i+1}</button>`).join('')}<button data-k="25" ${mult===3?'disabled':''}>${mult===2?'Bull':'25'}</button></div>
+  </div></details>`;
+  return `<div class="game">
+    <div class="boardw">
+      <div class="turn">${chips}</div>
+      ${boardSVG()}
+      <div class="tools"><button id="miss">Raté</button><button id="undo" ${hist.length?'':'disabled'}>Annuler</button><button id="endt">Fin de volée</button></div>
+    </div>
+    <div class="side">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h2 style="margin:0">${MODES[g.mode].t} · tour ${g.round}</h2><button id="quit">Nouvelle partie</button></div>
+      <p class="msg">${g.msg||`À <b>${esc(p.name)}</b> de jouer.`}</p>
+      ${side}
+      <p class="msg" style="font-weight:400">${last}</p>
+      ${pad}
+    </div></div>`;
+}
+
+/* ---------- règles ---------- */
+const RULES={
+  base:['La base',`
+<p>Une partie se joue en <b>volées de 3 fléchettes</b> chacun son tour. Seules les fléchettes plantées dans la cible quand le joueur les retire comptent : une fléchette qui tombe ou rebondit vaut zéro.</p>
+<div class="dims"><div><b>2,37 m</b>distance au sol jusqu'à la cible</div><div><b>1,73 m</b>hauteur du centre du bull</div><div><b>3</b>fléchettes par volée</div></div>
+<h3>Ce que vaut chaque zone</h3>
+<ul>
+<li><b>Simple</b> (grandes zones noires et crème) : la valeur du secteur, de 1 à 20.</li>
+<li><b>Double</b> (anneau extérieur fin) : 2 × la valeur. D20 = 40.</li>
+<li><b>Triple</b> (anneau du milieu) : 3 × la valeur. T20 = 60, le maximum d'une fléchette hors bull.</li>
+<li><b>25</b> (anneau vert autour du centre) : 25 points.</li>
+<li><b>Bull</b> (point rouge central) : 50 points, et il compte comme un <b>double</b> (D25).</li>
+<li>Le maximum en une volée est <b>180</b> (trois T20).</li>
+</ul>
+<p class="note">La cible de l'appli est dessinée avec des anneaux double et triple élargis pour qu'on puisse les toucher facilement au doigt.</p>`],
+  x01:['501 / 301',`
+<p>Chaque joueur part de <b>501</b> (ou 301) et retire de son score le total de chaque volée. Le premier qui arrive <b>exactement à zéro</b> gagne la manche (le « leg »).</p>
+<h3>Finir sur un double</h3>
+<p>En règle officielle, la dernière fléchette doit tomber dans un <b>double</b> ou dans le <b>bull</b>. Pour finir 40, il faut toucher D20 ; 32, D16 ; 50, le bull.</p>
+<h3>Le bust</h3>
+<p>Si une fléchette fait passer le score <b>sous zéro</b>, <b>à 1</b> (impossible à finir sur un double), ou <b>à zéro sans double</b>, c'est un <b>bust</b> : la volée est annulée, le score revient à ce qu'il était avant la volée et on passe au joueur suivant. L'appli le fait automatiquement.</p>
+<h3>Les finishs à connaître</h3>
+<ul>
+<li><b>170</b> est le plus gros finish : T20 T20 Bull.</li>
+<li>Impossibles en 3 fléchettes : 169, 168, 166, 165, 163, 162, 159.</li>
+<li>Doubles préférés : D20 (40), D16 (32) et D8 (16), car un raté sur la moitié laisse encore un double.</li>
+<li>Laissez-vous un score pair : un nombre impair ne se finit pas en une fléchette.</li>
+</ul>
+<p>Quand votre score passe sous 171, l'appli propose un chemin de finish en jaune.</p>
+<p class="note">Variante entre amis : décocher « finir sur un double », alors n'importe quelle fléchette qui tombe pile à zéro gagne. En 301, certains jouent aussi avec un double pour commencer (« double in ») ; l'appli ne le gère pas.</p>`],
+  cricket:['Cricket',`
+<p>On ne joue que le <b>15, 16, 17, 18, 19, 20 et le bull</b>. Le but : <b>fermer</b> tous ces numéros et avoir au moins autant de points que les autres.</p>
+<h3>Fermer un numéro</h3>
+<ul>
+<li>Il faut <b>3 marques</b> sur un numéro pour le fermer. Un simple = 1 marque, un double = 2, un triple = 3.</li>
+<li>Pour le bull : le 25 vaut 1 marque, le bull rouge 2.</li>
+<li>Sur la feuille : / pour une marque, X pour deux, Ⓧ quand c'est fermé.</li>
+</ul>
+<h3>Marquer des points</h3>
+<p>Une fois votre numéro fermé, chaque marque de plus vous rapporte sa valeur en points, <b>tant qu'un adversaire ne l'a pas fermé</b>. Quand tout le monde l'a fermé, le numéro est mort (barré dans le tableau).</p>
+<h3>Gagner</h3>
+<p>Le premier à avoir fermé les 7 numéros <b>avec un score égal ou supérieur</b> à chaque adversaire gagne. Si vous avez tout fermé mais êtes derrière, continuez à marquer sur les numéros encore ouverts chez les autres.</p>
+<p class="note">Les autres numéros ne servent à rien : l'appli les grise sur la cible.</p>`],
+  clock:["Tour de l'horloge",`
+<p>Le jeu d'entraînement par excellence, parfait pour débuter ou jouer avec des enfants.</p>
+<ul>
+<li>Chacun doit toucher les numéros <b>dans l'ordre, de 1 à 20</b>, puis le <b>bull</b> (25 ou bull rouge).</li>
+<li>N'importe quelle zone du numéro compte : simple, double ou triple.</li>
+<li>On garde ses 3 fléchettes même après avoir touché : si vous touchez le 1 avec la première, visez le 2 avec la deuxième.</li>
+<li>Le premier qui touche le bull gagne.</li>
+</ul>
+<p class="note">Variante plus rapide (option au départ) : un double fait avancer de 2 numéros, un triple de 3.</p>`]
+};
+function rules(){
+  $('rtabs').innerHTML=Object.entries(RULES).map(([k,v])=>`<button data-rule="${k}" class="${S.rule===k?'on':''}">${v[0]}</button>`).join('');
+  $('rbody').innerHTML=RULES[S.rule][1];
+}
+
+/* ---------- événements ---------- */
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,path');if(!t)return;
+  const ds=t.dataset;
+  if(ds.rule){S.rule=ds.rule;rules();return}
+  if(t.id==='again'){newGame();render();return}
+  if(t.id==='tosetup'||t.id==='quit'){S.screen='setup';render();return}
+  if(ds.mode){S.mode=ds.mode;render();return}
+  if(ds.del){S.names.splice(+ds.del,1);render();return}
+  if(t.id==='addp'){S.names.push('Joueur '+(S.names.length+1));render();$('pn'+(S.names.length-1))?.select();return}
+  if(t.id==='start'){newGame();render();return}
+  if(t.id==='miss'){dart(0,1);render();return}
+  if(t.id==='undo'){undo();return}
+  if(t.id==='endt'){endTurn();return}
+  if(ds.mult){mult=+ds.mult;render();return}
+  if(ds.k){dart(+ds.k,mult);mult=1;render();return}
+  if(t.tagName==='path'&&ds.n){dart(+ds.n,+ds.m);render();const n=document.querySelector(`#board path[data-n="${ds.n}"][data-m="${ds.m}"]`);n&&n.classList.add('hit')}
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.pi!==undefined)S.names[+t.dataset.pi]=t.value;
+  if(t.id==='dout')S.doubleOut=t.checked;
+  if(t.id==='cmult')S.clockMult=t.checked;
+});
+document.addEventListener('toggle',e=>{if(e.target.id==='padd')S.pad=e.target.open},true);
+document.addEventListener('keydown',e=>{
+  if(S.screen!=='game'||e.target.tagName==='INPUT')return;
+  if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo()}
+});
+
+function start(d){
+  S=Object.assign(defaults(),d&&d.S||{});
+  hist=d&&Array.isArray(d.hist)?d.hist:[];
+  if(S.screen==='game'&&!S.g)S.screen='setup';
+  render();
+}
+window.claude?.hot?.snapshot(()=>({S,hist}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
