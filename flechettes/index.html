@@ -86,6 +86,7 @@ details[open]{padding-bottom:16px}
 label.ck{display:flex;gap:10px;align-items:center;min-height:44px}
 label.ck input{width:22px;height:22px;accent-color:var(--red)}
 .opts{margin:6px 0 16px}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .go{width:100%;min-height:56px;font-size:20px}
 .rules{background:var(--blk);color:#e9e1d2;margin-top:28px;padding-block:28px 40px}
 .rules .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
@@ -140,7 +141,9 @@ let mult=1;     // multiplicateur choisi au clavier
 function defaults(){
   let names=['Joueur 1','Joueur 2'];
   try{const s=JSON.parse(localStorage.getItem('dartsNames'));if(Array.isArray(s)&&s.length)names=s}catch(e){}
-  return {screen:'setup',mode:'501',doubleOut:true,clockMult:false,names,g:null,rule:'base'};
+  let over='rebond';
+  try{const o=localStorage.getItem('dartsOver');if(o==='bust'||o==='rebond')over=o}catch(e){}
+  return {screen:'setup',mode:'501',doubleOut:true,over,clockMult:false,names,g:null,rule:'base'};
 }
 
 /* ---------- logique de jeu ---------- */
@@ -148,9 +151,9 @@ function newGame(){
   const names=S.names.map(n=>n.trim()).filter(Boolean);
   if(!names.length)names.push('Joueur 1');
   S.names=names;
-  try{localStorage.setItem('dartsNames',JSON.stringify(names))}catch(e){}
+  try{localStorage.setItem('dartsNames',JSON.stringify(names));localStorage.setItem('dartsOver',S.over)}catch(e){}
   const start=S.mode==='501'?501:S.mode==='301'?301:0;
-  S.g={mode:S.mode,doubleOut:S.doubleOut,clockMult:S.clockMult,cur:0,turn:[],turnStart:start,turnPts:0,winner:null,last:null,msg:'',round:1,
+  S.g={mode:S.mode,doubleOut:S.doubleOut,over:S.over||'bust',clockMult:S.clockMult,cur:0,turn:[],turnStart:start,turnPts:0,winner:null,last:null,msg:'',round:1,
     players:names.map(name=>({name,score:start,total:0,darts:0,marks:{},pts:0,target:1}))};
   hist=[];S.screen='game';
 }
@@ -175,11 +178,13 @@ function dart(n,m,noHist){
   const d={l:lab(n,m),bust:false};
   g.turn.push(d);
   if(g.mode==='501'||g.mode==='301'){
-    const v=n*m,s=p.score-v;
-    const bust=s<0||(g.doubleOut&&(s===1||(s===0&&m!==2)));
+    const v=n*m,reb=g.over==='rebond';
+    let s=p.score-v;
+    if(reb&&s<0){s=-s;g.msg='<b>Dépassé de '+s+'</b> : '+esc(p.name)+' doit maintenant faire '+s+'.'}
+    const bust=reb?(g.doubleOut&&s===0&&m!==2):s<0||(g.doubleOut&&(s===1||(s===0&&m!==2)));
     if(bust){
       d.bust=true;p.total-=g.turnPts;p.score=g.turnStart;
-      g.msg='<b>Bust !</b> '+esc(p.name)+' revient à '+p.score+'.';
+      g.msg='<b>Bust !</b> '+(reb?'Il faut finir sur un double. ':'')+esc(p.name)+' revient à '+p.score+'.';
       nextPlayer(g,'bust');return;
     }
     p.score=s;p.total+=v;g.turnPts+=v;
@@ -275,7 +280,10 @@ function setupHTML(){
   <div class="card"><h2>Choisir le jeu</h2>
     <div class="modes">${Object.entries(MODES).map(([k,v])=>`<button data-mode="${k}" class="${k===m?'on':''}"><b>${v.t}</b><span>${v.d}</span></button>`).join('')}</div>
     <div class="opts">
-      ${m==='501'||m==='301'?`<label class="ck"><input type="checkbox" id="dout" ${S.doubleOut?'checked':''}> Finir sur un double (règle officielle)</label>`:''}
+      ${m==='501'||m==='301'?`<p style="margin:8px 0 6px;font-weight:600">Si on dépasse zéro</p>
+      <div class="row2"><button data-over="rebond" class="${S.over==='rebond'?'on':''}">On repart du surplus</button><button data-over="bust" class="${S.over==='bust'?'on':''}">Bust, on revient</button></div>
+      <p class="msg" style="font-weight:400;font-size:14px">${S.over==='rebond'?'Il reste 21 et on fait 27 : on a dépassé de 6, il reste 6 à faire.':'Il reste 21 et on fait 27 : la volée est annulée, on reste à 21 (règle officielle).'}</p>
+      <label class="ck"><input type="checkbox" id="dout" ${S.doubleOut?'checked':''}> Finir sur un double (règle officielle)</label>`:''}
       ${m==='clock'?`<label class="ck"><input type="checkbox" id="cmult" ${S.clockMult?'checked':''}> Double avance de 2 cases, triple de 3</label>`:''}
     </div>
   </div>
@@ -351,6 +359,8 @@ const RULES={
 <p>En règle officielle, la dernière fléchette doit tomber dans un <b>double</b> ou dans le <b>bull</b>. Pour finir 40, il faut toucher D20 ; 32, D16 ; 50, le bull.</p>
 <h3>Le bust</h3>
 <p>Si une fléchette fait passer le score <b>sous zéro</b>, <b>à 1</b> (impossible à finir sur un double), ou <b>à zéro sans double</b>, c'est un <b>bust</b> : la volée est annulée, le score revient à ce qu'il était avant la volée et on passe au joueur suivant. L'appli le fait automatiquement.</p>
+<h3>Variante « on repart du surplus »</h3>
+<p>Beaucoup de joueurs entre amis préfèrent : quand on dépasse, <b>le surplus devient le nouveau score</b>. Il reste 21 et on fait 27 ? On a dépassé de 6, il reste <b>6</b> à faire. Le calcul se fait fléchette par fléchette. Choisissez cette option au départ (elle est retenue pour les parties suivantes). Avec « finir sur un double », tomber pile à zéro sans double reste un bust.</p>
 <h3>Les finishs à connaître</h3>
 <ul>
 <li><b>170</b> est le plus gros finish : T20 T20 Bull.</li>
@@ -396,6 +406,7 @@ document.addEventListener('click',e=>{
   if(t.id==='again'){newGame();render();return}
   if(t.id==='tosetup'||t.id==='quit'){S.screen='setup';render();return}
   if(ds.mode){S.mode=ds.mode;render();return}
+  if(ds.over){S.over=ds.over;try{localStorage.setItem('dartsOver',S.over)}catch(e){};render();return}
   if(ds.del){S.names.splice(+ds.del,1);render();return}
   if(t.id==='addp'){S.names.push('Joueur '+(S.names.length+1));render();$('pn'+(S.names.length-1))?.select();return}
   if(t.id==='start'){newGame();render();return}
