@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Compteur de fléchettes</title>
-<meta name="claude:search" content="Compteur de points pour les fléchettes : on touche la cible dessinée à l'écran pour noter chaque fléchette, et le score se calcule tout seul. Modes 501, 301, Cricket et Tour de l'horloge, avec suggestions de finish, annulation et règles complètes. Un tableau de scores de pub, comme une appli de darts scorer.">
+<meta name="claude:search" content="Compteur de points pour les fléchettes : on touche la cible dessinée à l'écran pour noter chaque fléchette, et le score se calcule tout seul. Modes 501, 301, Cricket et Tour de l'horloge, avec suggestions de finish, annulation, saisie du score à la voix et règles complètes. Un tableau de scores de pub, comme une appli de darts scorer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -42,6 +42,12 @@ svg text.dim{opacity:.3}
 .tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .tools button{background:#2a2825;color:#f2ece0;box-shadow:none}
 .tools button.pri{background:var(--red)}
+.mic{width:100%;min-height:56px;font-size:19px;display:flex;gap:10px;align-items:center;justify-content:center}
+.mic svg{width:22px;height:22px;margin:0;fill:currentColor}
+.mic.live{background:#ffd84a!important;color:#191714!important;animation:pu 1.4s infinite}
+@keyframes pu{50%{box-shadow:0 0 0 8px #ffd84a44}}
+.heard{margin:0;text-align:center;color:#f2ece0;min-height:24px;font-weight:600}
+.vhelp{margin:0;text-align:center;color:#a69d8f;font-size:14px}
 .turn{display:flex;gap:8px;justify-content:center}
 .chip{min-width:64px;height:44px;border-radius:10px;display:grid;place-items:center;background:#2a2825;color:#7e766a;font:700 22px "Barlow Condensed",sans-serif}
 .chip.f{background:var(--cr);color:var(--blk)}
@@ -260,6 +266,130 @@ function boardSVG(){
   return h+'</svg>';
 }
 
+/* ---------- saisie à la voix ---------- */
+const W={zero:0,un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,treize:13,quatorze:14,quinze:15,seize:16,vingt:20,vingts:20,trente:30,quarante:40,cinquante:50,soixante:60,cent:100,cents:100};
+function canJoin(c,v){
+  if(v===100)return c>0&&c<10;
+  const r=c%100;
+  if(r===0)return c>=100&&v<100;
+  if(r===4&&v===20)return true;
+  if(r===10)return v>=7&&v<=9;
+  if([20,30,40,50,70,90].includes(r))return v<10;
+  if(r===60||r===80)return v<20;
+  return false;
+}
+function parse(txt){
+  const t=txt.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/[,;.!?]/g,' | ').replace(/[-']/g,' ')
+    .replace(/\b([td])\s?(\d+)\b/g,(_,a,b)=>(a==='t'?'triple ':'double ')+b);
+  const tk=[];let num=null;
+  const flush=()=>{if(num!==null){tk.push({n:num});num=null}};
+  for(const w of t.split(/\s+/).filter(Boolean)){
+    if(/^\d+$/.test(w)){flush();tk.push({n:+w});continue}
+    if(w in W){
+      const v=W[w];
+      if(num!==null&&canJoin(num,v))num=v===100?num*100:(v===20&&num%100===4?num+76:num+v);
+      else{flush();num=v}
+      continue;
+    }
+    flush();
+    if(/^(triple|triples|treble|trip)$/.test(w))tk.push({m:3});
+    else if(/^doubles?$/.test(w))tk.push({m:2});
+    else if(/^(simple|single)$/.test(w))tk.push({m:1});
+    else if(/^(bull|bulle|bulls|boule|centre|mouche)$/.test(w))tk.push({bull:1});
+    else if(/^demi$/.test(w))tk.push({half:1});
+    else if(/^(rate|rater|ratee|rates|loupe|louper|dehors|rien|manque|out|miss)$/.test(w))tk.push({miss:1});
+    else if(/^(annule|annuler|annulez|retour|efface)$/.test(w))tk.push({cmd:'undo'});
+    else if(/^(suivant|suivante|next|passe)$/.test(w))tk.push({cmd:'next'});
+  }
+  flush();
+  const darts=[];let m=null,half=false,bad=false,cmd=null;
+  for(const k of tk){
+    if(k.cmd)cmd=k.cmd;
+    else if(k.m)m=k.m;
+    else if(k.half)half=true;
+    else if(k.miss){darts.push([0,1]);m=null}
+    else if(k.bull){darts.push([25,half||m===1?1:2]);m=null;half=false}
+    else if(k.n!==undefined){
+      const n=k.n;
+      if(n===0)darts.push([0,1]);
+      else if(n===50)darts.push([25,2]);
+      else if(n===25)darts.push([25,m===2?2:1]);
+      else if(n<=20)darts.push([n,m||1]);
+      else bad=true;
+      m=null;
+    }
+  }
+  const nums=tk.filter(k=>k.n!==undefined);
+  const plain=tk.length===1&&nums.length===1;
+  return {darts,cmd,bad,total:plain?nums[0].n:null};
+}
+function volley(total){
+  const g=S.g,p=g.players[g.cur];
+  hist.push(JSON.stringify(g));
+  const reb=g.over==='rebond';
+  let s=p.score-total;g.msg='';
+  if(reb&&s<0){s=-s;g.msg='<b>Dépassé de '+s+'</b> : '+esc(p.name)+' doit maintenant faire '+s+'.'}
+  p.darts+=3;g.turn=[{l:String(total),bust:false}];
+  if(!reb&&(s<0||(g.doubleOut&&s===1))){
+    g.turn[0].bust=true;g.msg='<b>Bust !</b> '+esc(p.name)+' reste à '+p.score+'.';
+    nextPlayer(g,'bust');return;
+  }
+  p.score=s;p.total+=total;
+  if(s===0){g.winner=g.cur;g.msg=esc(p.name)+' termine !';return}
+  nextPlayer(g);
+}
+function handle(text){
+  if(S.screen!=='game'||!S.g||S.g.winner!==null)return;
+  const g=S.g,x01=g.mode==='501'||g.mode==='301';
+  const r=parse(text);
+  const q='« '+text.trim()+' »';
+  if(r.cmd==='undo'){undo();heard=q+' → annulé';render();return}
+  if(r.cmd==='next'){heard=q+' → volée terminée';endTurn();return}
+  if(x01&&r.total!==null&&!g.turn.length&&r.total<=180){
+    heard=q+' → volée de '+r.total;volley(r.total);render();return;
+  }
+  if(r.bad||!r.darts.length){heard=q+' → pas compris, répétez';render();return}
+  const room=3-g.turn.length,c=g.cur,used=r.darts.slice(0,room);
+  for(const [n,m] of used){if(S.g.cur!==c||S.g.winner!==null)break;dart(n,m)}
+  heard=q+' → '+used.map(([n,m])=>lab(n,m)).join(' · ');
+  render();
+}
+
+let voice=null,voiceDead=false,listening=false,want=false,heard='',partial='',rec=null;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR)voice={kind:'sr'};
+try{
+  window.claude?.use?.('dictation').then(d=>{
+    if(!d||listening)return;
+    voice={kind:'d',d};
+    d.onPartial(({text})=>{partial=text;showHeard()});
+    d.onFinal(({text})=>{partial='';handle(text)});
+    d.onState(({state})=>{listening=state==='listening';if(!listening)partial='';render()});
+    if(S)render();
+  }).catch(()=>{});
+}catch(e){}
+function showHeard(){const h=$('heard');if(h)h.textContent=partial?'… '+partial:heard}
+function micOn(){
+  heard='';
+  if(voice.kind==='d'){
+    listening=true;
+    voice.d.start().catch(e=>{listening=false;heard=String(e&&(e.message||e)).includes('not_granted')?'Micro refusé : utilisez la cible.':'Le micro n’a pas démarré, réessayez.';render()});
+    render();return;
+  }
+  rec=new SR();rec.lang='fr-FR';rec.continuous=true;rec.interimResults=true;
+  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal){partial='';handle(x[0].transcript)}else{partial=x[0].transcript;showHeard()}}};
+  rec.onerror=e=>{if(/not-allowed|audio-capture|service-not-allowed/.test(e.error)){want=false;voiceDead=true;heard='';render()}};
+  rec.onend=()=>{if(want){try{rec.start()}catch(_){want=false;listening=false;render()}}else{listening=false;render()}};
+  try{rec.start();want=true;listening=true}catch(e){heard='Le micro n’a pas démarré.'}
+  render();
+}
+function micOff(){
+  if(voice&&voice.kind==='d'){voice.d.stop().catch(()=>{});listening=false}
+  else if(rec){want=false;try{rec.stop()}catch(e){}listening=false}
+  partial='';render();
+}
+
 /* ---------- rendu ---------- */
 function render(){
   $('app').innerHTML=S.screen==='setup'?setupHTML():gameHTML();
@@ -327,6 +457,9 @@ function gameHTML(){
     <div class="boardw">
       <div class="turn">${chips}</div>
       ${boardSVG()}
+      ${voice&&!voiceDead?`<button id="mic" class="pri mic ${listening?'live':''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v7a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V22h2v-3.1A7 7 0 0 0 19 12z"/></svg>${listening?'J’écoute… (touchez pour couper)':'Dire le score à voix haute'}</button>
+      <p class="heard" id="heard">${esc(partial?'… '+partial:heard)}</p>
+      <p class="vhelp">${g.mode==='cricket'||g.mode==='clock'?'Dites chaque fléchette : « triple vingt, dix-neuf, raté ».':'Dites le total de la volée : « cent quarante », ou chaque fléchette : « triple vingt, vingt, double seize ».'} « Annule » et « suivant » marchent aussi.</p>`:''}
       <div class="tools"><button id="miss">Raté</button><button id="undo" ${hist.length?'':'disabled'}>Annuler</button><button id="endt">Fin de volée</button></div>
     </div>
     <div class="side">
@@ -404,7 +537,8 @@ document.addEventListener('click',e=>{
   const ds=t.dataset;
   if(ds.rule){S.rule=ds.rule;rules();return}
   if(t.id==='again'){newGame();render();return}
-  if(t.id==='tosetup'||t.id==='quit'){S.screen='setup';render();return}
+  if(t.id==='tosetup'||t.id==='quit'){if(listening)micOff();S.screen='setup';render();return}
+  if(t.id==='mic'){listening?micOff():micOn();return}
   if(ds.mode){S.mode=ds.mode;render();return}
   if(ds.over){S.over=ds.over;try{localStorage.setItem('dartsOver',S.over)}catch(e){};render();return}
   if(ds.del){S.names.splice(+ds.del,1);render();return}
